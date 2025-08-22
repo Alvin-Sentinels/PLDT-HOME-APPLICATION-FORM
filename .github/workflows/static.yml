@@ -1,0 +1,63 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run Linter
+        run: npm run lint --if-present
+
+      - name: Run Tests
+        run: npm test --if-present
+
+      - name: Build Project
+        run: npm run build --if-present
+
+      # ------------------------------
+      # Deploy Backend to Render
+      # ------------------------------
+      - name: Deploy to Render
+        if: success()
+        run: |
+          curl -X POST "https://api.render.com/v1/services/${{ secrets.RENDER_SERVICE_ID }}/deploys" \
+          -H "Accept: application/json" \
+          -H "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}"
+
+      # ------------------------------
+      # Deploy Frontend to Vercel
+      # ------------------------------
+      - name: Deploy to Vercel
+        if: success()
+        run: |
+          curl -X POST "https://api.vercel.com/v13/deployments" \
+          -H "Authorization: Bearer ${{ secrets.VERCEL_TOKEN }}" \
+          -H "Content-Type: application/json" \
+          -d '{
+            "name": "pldt-frontend",
+            "project": "'${{ secrets.VERCEL_PROJECT_ID }}'",
+            "orgId": "'${{ secrets.VERCEL_ORG_ID }}'",
+            "gitSource": {
+              "type": "github",
+              "repoId": "'${{ github.repository }}'",
+              "ref": "'${{ github.ref_name }}'"
+            }
+          }'
